@@ -1,0 +1,22 @@
+[package]
+name = "ua-parser-wasm"
+version = "0.2.3-beta"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "wasm32-unknown-unknown build of the ua-parser core, for workerd and other non-Node runtimes"
+publish = false
+
+# A separate crate from the root: the root links napi, which does not build for
+# wasm32-unknown-unknown. Both read the same vendored ../vendor/regexes.json, so
+# a refresh rebuilds the native addon and this artifact from one source.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ua-parser = "0.2.2"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = "symbols"

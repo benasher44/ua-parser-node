@@ -52,7 +52,8 @@ jobs:
       - run: corepack enable   # packageManager: yarn@4.18.1 — runner's global yarn is 1.x
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.settings.target }}
+          # the native target, plus wasm32 for the workerd artifact
+          targets: ${{ matrix.settings.target }},wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.settings.target }}
@@ -70,6 +71,9 @@ jobs:
         if: ${{ !matrix.settings.extra }}
         run: |
           node -e "const fs=require('fs'),d='npm/${{ matrix.settings.pkg }}';const f=fs.readdirSync(d).find(x=>x.endsWith('.node'));fs.copyFileSync(d+'/'+f,f)"
+      - name: Build wasm artifact
+        if: ${{ !matrix.settings.extra }}
+        run: yarn build:wasm
       - name: Test
         if: ${{ !matrix.settings.extra }}
         run: yarn test
@@ -93,9 +97,12 @@ jobs:
           node-version: 24
       - run: corepack enable
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - run: yarn install
       - run: yarn napi build --platform --release --format esm
+      - run: yarn build:wasm
       - run: node --test test/smoke.test.mjs
 
 
@@ -124,6 +131,11 @@ jobs:
           path: .
       # artifacts contain the npm/ CONTENTS (upload-artifact strips the top
       # level): merge lands at ./<platform>/ — stage them into the npm dirs
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Build wasm artifact (ships inside the main package)
+        run: ./scripts/build-wasm.sh
       - name: Stage binaries into npm dirs
         run: |
           for d in npm/*/; do
@@ -131,15 +143,21 @@ jobs:
             test -f "$pkg/ua-parser-node.$pkg.node" || { echo "missing artifact for $pkg"; exit 1; }
             cp "$pkg/ua-parser-node.$pkg.node" "$d/ua-parser-node.$pkg.node"
           done
-      - name: Detect prerelease (alpha tag only for prerelease versions)
+      - name: Derive npm dist-tag from the version
         run: |
           V=$(node -p "require('./package.json').version")
-          if [[ "$V" == *-* ]]; then echo "IS_PRERELEASE=1" >> "$GITHUB_ENV"; else echo "IS_PRERELEASE=0" >> "$GITHUB_ENV"; fi
+          case "$V" in
+            *-beta*) echo "NPM_TAG=beta" >> "$GITHUB_ENV" ;;
+            *-alpha*) echo "NPM_TAG=alpha" >> "$GITHUB_ENV" ;;
+            *-*) echo "NPM_TAG=prerelease" >> "$GITHUB_ENV" ;;
+            *) echo "NPM_TAG=latest" >> "$GITHUB_ENV" ;;
+          esac
+          echo "publishing $V under dist-tag $NPM_TAG"
       - name: Publish platform packages (binaries from the downloaded artifacts)
         run: |
           set +e
           fail=0
-          TAG=""; [ "$IS_PRERELEASE" = "1" ] && TAG="--tag alpha"
+          TAG=""; [ "$NPM_TAG" != "latest" ] && TAG="--tag $NPM_TAG"
           for dir in npm/*/; do
             test -n "$(find "$dir" -name '*.node' | head -1)" || { echo "no .node in $dir"; fail=1; continue; }
             npm publish --provenance $TAG "$dir"
@@ -148,5 +166,5 @@ jobs:
           exit $fail
       - name: Publish main package
         run: |
-          TAG=""; [ "$IS_PRERELEASE" = "1" ] && TAG="--tag alpha"
+          TAG=""; [ "$NPM_TAG" != "latest" ] && TAG="--tag $NPM_TAG"
           npm publish --provenance $TAG

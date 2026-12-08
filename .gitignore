@@ -6,3 +6,5 @@ index.js.bak
 
 npm/*/index.js
 npm/*/index.d.ts
+wasm/target/
+ua-parser.wasm

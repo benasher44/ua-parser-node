@@ -1,6 +1,6 @@
 {
   "name": "ua-parser-node-linux-arm64-gnu",
-  "version": "0.2.2",
+  "version": "0.2.3-beta",
   "description": "linux-arm64 prebuilt binary for ua-parser-node",
   "os": [
     "linux"

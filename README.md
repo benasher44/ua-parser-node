@@ -48,6 +48,35 @@ forms: `*Version` (major only, for analytics grouping) and `*VersionFull`
 (the complete dotted string). Unmatched input returns a result with every
 field `undefined` and never throws.
 
+## wasm (Cloudflare Workers, Deno, browsers)
+
+The same parser core also ships as a plain `wasm32-unknown-unknown` module for
+runtimes that cannot load a native addon. It imports nothing — no WASI, no Node
+APIs — so workerd can instantiate it directly.
+
+```js
+import wasmModule from 'ua-parser-node/ua-parser.wasm'   // wrangler: rules: [{type:"CompiledWasm"}]
+import { createParser } from 'ua-parser-node/wasm'
+
+const parser = await createParser(wasmModule)            // module scope
+const [row] = parser.parseUserAgents(['Mozilla/5.0 ...'])
+```
+
+In Node, read the bytes yourself so this entry point stays dependency-free:
+
+```js
+import { readFileSync } from 'node:fs'
+import { createParser } from 'ua-parser-node/wasm'
+const parser = await createParser(readFileSync(new URL('ua-parser-node/ua-parser.wasm', import.meta.url)))
+```
+
+Output is field-for-field identical to `parseUserAgent` — same values, same
+`undefined`-for-missing convention — minus the `*VersionFull` convenience
+fields. `test/wasm.test.mjs` asserts the equivalence against the native binding
+rather than hand-written expectations. Call `createParser` once at module scope:
+it compiles ~800 uap-core regexes, which costs ~90 ms and belongs in startup,
+not in a request.
+
 ## Supported platforms
 
 | package | triple |
